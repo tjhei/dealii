@@ -13,6 +13,7 @@
 #include <deal.II/base/mutable_bind.h>
 #include <deal.II/base/point.h>
 #include <deal.II/base/scope_exit.h>
+#include <deal.II/base/std_cxx20/functional.h>
 
 #include <boost/math/special_functions/erf.hpp>
 
@@ -296,3 +297,170 @@ namespace unique_ptr_01
     }
   }
 } // namespace unique_ptr_01
+
+
+namespace test_mutable_bind_03
+{
+  // test the implementation of the Utilities::mutable_bind function with
+  // std::bind objects
+
+  void
+  example_function(const Point<2> &p, const double &d, const unsigned int i = 3)
+  {
+    deallog << "P: " << p << ", d: " << d << ", i: " << i << std::endl;
+  }
+
+  DEAL_II_OUTPUT_TEST_CASE("mutable_bind_03", "[cpp_utilities]")
+  {
+    const Point<2> p(1, 2);
+
+    Utilities::MutableBind<void, double, unsigned int> exp = {
+      std::bind(example_function,
+                std::cref(p),
+                std::placeholders::_1,
+                std::placeholders::_2),
+      {}};
+
+    exp();
+    exp.set_arguments(3.0, 4);
+    exp();
+  }
+} // namespace test_mutable_bind_03
+
+
+namespace test_mutable_bind_04
+{
+  // test the implementation of the Utilities::mutable_bind function with
+  // std::bind objects and std::cref
+
+  void
+  example_function(const Point<2> &p, const double &d, const unsigned int i = 3)
+  {
+    deallog << "P: " << p << ", d: " << d << ", i: " << i << std::endl;
+  }
+
+  DEAL_II_OUTPUT_TEST_CASE("mutable_bind_04", "[cpp_utilities]")
+  {
+    const Point<2> p(1, 2);
+    const Point<2> p2(2, 3);
+
+    Utilities::MutableBind<void,
+                           std::reference_wrapper<const Point<2>>,
+                           double,
+                           unsigned int>
+      exp(std::bind(example_function,
+                    std::placeholders::_1,
+                    std::placeholders::_2,
+                    std::placeholders::_3),
+          std::cref(p),
+          3.0,
+          4);
+
+    exp.set_arguments(std::cref(p), 3.0, 4);
+    exp(); // executes example_function(p, 3.0, 4);
+    exp.set_arguments(std::cref(p2), 4.0, 5);
+    exp(); // executes example_function(p2, 4.0, 5);
+  }
+} // namespace test_mutable_bind_04
+
+
+namespace test_std_cxx20_functional
+{
+  namespace
+  {
+    //! Helper type which is move-only.
+    struct MoveOnly
+    {
+      explicit MoveOnly(int i)
+        : i{i}
+      {}
+
+      MoveOnly(const MoveOnly &)     = delete;
+      MoveOnly(MoveOnly &&) noexcept = default;
+
+      MoveOnly &
+      operator=(const MoveOnly &) = delete;
+      MoveOnly &
+      operator=(MoveOnly &&) = default;
+
+      ~MoveOnly() = default;
+
+      int i;
+    };
+
+
+    // use an interesting signature with move-only types to test that perfect
+    // forwarding works correctly
+    void
+    evaluate(
+      const std::function<int(double, const MoveOnly &, MoveOnly &&)> &fn)
+    {
+      double   d{0.0};
+      MoveOnly m1{1};
+      MoveOnly m2{2};
+      fn(d, m1, std::move(m2));
+    }
+
+    //! Test class which creates callable member functions and passes them to
+    //! evaluate()
+    class Test
+    {
+    public:
+      void
+      run()
+      {
+        auto f = std_cxx20::bind_front(&Test::member, this);
+        f(0.0, MoveOnly{1}, MoveOnly{2});
+        evaluate(std_cxx20::bind_front(&Test::member, this));
+        evaluate(std_cxx20::bind_front(&Test::const_member, this));
+      }
+
+      void
+      run_const() const
+      {
+        evaluate(std_cxx20::bind_front(&Test::const_member, this));
+      }
+
+    private:
+      int
+      member(double d, const MoveOnly &ref, const MoveOnly &mov)
+      {
+        deallog << d << " " << ref.i << " " << mov.i << std::endl;
+        return 0;
+      }
+
+      int
+      const_member(double d, const MoveOnly &ref, MoveOnly &&mov) const
+      {
+        deallog << d << " " << ref.i << " " << mov.i << std::endl;
+        return 0;
+      }
+    };
+
+
+    void
+    f(int a, double b)
+    {
+      deallog << a << " "
+              << " " << b << std::endl;
+    }
+
+    void
+    f2(int a, MoveOnly &&b)
+    {
+      deallog << a << " "
+              << " " << b.i << std::endl;
+    }
+
+  } // namespace
+
+  DEAL_II_OUTPUT_TEST_CASE("std_cxx20_functional", "[cpp_utilities]")
+  {
+    Test test{};
+    test.run();
+    test.run_const();
+
+    std_cxx20::bind_front(f)(1, 2.0);
+    std_cxx20::bind_front(f2, 1)(MoveOnly{2});
+  }
+} // namespace test_std_cxx20_functional

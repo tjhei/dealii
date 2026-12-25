@@ -24,6 +24,7 @@
 
 #include <boost/core/demangle.hpp>
 
+#include <complex>
 #include <string>
 #include <typeinfo>
 #include <vector>
@@ -1992,3 +1993,50 @@ namespace functions_17
     check2<3>();
   }
 } // namespace functions_17
+
+
+#ifdef DEAL_II_WITH_COMPLEX_VALUES
+namespace test_functions_13
+{
+  // Check for support of std::complex<double> as Number template argument
+
+  template <typename Number>
+  class MyFunctionTime : public dealii::FunctionTime<Number>
+  {};
+
+  template <int dim, typename Number>
+  class MyFunction : public dealii::Function<dim, Number>
+  {};
+
+  template <int rank, int dim, typename Number>
+  class MyTensorFunction : public dealii::TensorFunction<rank, dim, Number>
+  {};
+
+  CATCH_TEST_CASE("functions_13", "[functions]")
+  {
+    MyFunctionTime<std::complex<double>> function_time_1;
+    static_assert(std::is_same<decltype(function_time_1.get_time()),
+                               std::complex<double>>::value,
+                  "Wrong return type for FunctionTime<double>::get_time().");
+    MyFunctionTime<std::complex<float>> function_time_2;
+    static_assert(std::is_same<decltype(function_time_2.get_time()),
+                               std::complex<float>>::value,
+                  "Wrong return type for FunctionTime<float>::get_time().");
+
+    MyFunction<1, std::complex<double>> function_1;
+    static_assert(std::is_same_v<decltype(function_1.get_time()), double>,
+                  "Wrong return type for Function<double>::get_time().");
+    MyFunction<2, std::complex<float>> function_2;
+    static_assert(std::is_same_v<decltype(function_2.get_time()), float>,
+                  "Wrong return type for Function<float>::get_time().");
+
+    MyTensorFunction<1, 1, std::complex<double>> tensor_function_1;
+    static_assert(
+      std::is_same_v<decltype(tensor_function_1.get_time()), double>,
+      "Wrong return type for TensorFunction<double>::get_time().");
+    MyTensorFunction<2, 2, std::complex<float>> tensor_function_2;
+    static_assert(std::is_same_v<decltype(tensor_function_2.get_time()), float>,
+                  "Wrong return type for TensorFunction<float>::get_time().");
+  }
+} // namespace test_functions_13
+#endif

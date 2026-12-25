@@ -382,3 +382,58 @@ CATCH_TEST_CASE("product_type_06", "[product_types]")
   CATCH_REQUIRE((std::complex<float>() * std::complex<double>()) ==
                 std::complex<double>());
 }
+
+
+#ifdef DEBUG
+// test that the product between a tensor and an integer behaves just
+// like that of the tensor and the integer-converted-to-double
+
+CATCH_TEST_CASE("product_type_04", "[product_types]")
+{
+  // try it for a rank-1 tensor
+  {
+    Tensor<1, 3> t;
+    t[0] = 1.23456;
+    t[1] = 2.46802;
+    t[2] = 3.69258;
+    CATCH_REQUIRE(7 * t == 7.0 * t);
+    CATCH_REQUIRE(t * 7 == t * 7.0);
+    CATCH_REQUIRE(t * 7 == 7 * t);
+    CATCH_REQUIRE((t * 7 - (t + t + t + t + t + t + t)).norm() < 1e-12);
+  }
+
+  // now also try it for a rank-2 tensor (higher rank tensors are
+  // composed of lower-rank tensors)
+  {
+    Tensor<2, 2> t;
+    t[0][0] = 1.23456;
+    t[0][1] = 7.87965;
+    t[1][0] = 2.64686;
+    t[1][1] = 3.35792;
+    CATCH_REQUIRE(7 * t == 7.0 * t);
+    CATCH_REQUIRE(t * 7 == t * 7.0);
+    CATCH_REQUIRE(t * 7 == 7 * t);
+    CATCH_REQUIRE((t * 7 - (t + t + t + t + t + t + t)).norm() < 1e-12);
+  }
+}
+#endif
+
+
+#ifdef DEBUG
+// test that the product between a symmetric tensor and an integer behaves just
+// like that of the tensor and the integer-converted-to-double
+
+CATCH_TEST_CASE("product_type_04_symmetric", "[product_types]")
+{
+  {
+    SymmetricTensor<2, 2> t;
+    t[0][0] = 1.23456;
+    t[0][1] = 7.87965;
+    t[1][1] = 3.35792;
+    CATCH_REQUIRE(7 * t == 7.0 * t);
+    CATCH_REQUIRE(t * 7 == t * 7.0);
+    CATCH_REQUIRE(t * 7 == 7 * t);
+    CATCH_REQUIRE((t * 7 - (t + t + t + t + t + t + t)).norm() < 1e-12);
+  }
+}
+#endif

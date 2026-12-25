@@ -15,8 +15,13 @@
 #include <deal.II/base/quadrature_lib.h>
 #include <deal.II/base/tensor_product_polynomials.h>
 
+#include <deal.II/lac/full_matrix.h>
+
 #include <iostream>
 #include <vector>
+#ifdef DEAL_II_WITH_LAPACK
+#  include <deal.II/lac/lapack_full_matrix.h>
+#endif
 
 #include "../catch_output.h"
 
@@ -1050,3 +1055,144 @@ namespace polynomial_test
     deallog.pop();
   }
 } // namespace polynomial_test
+
+
+#ifdef DEAL_II_WITH_LAPACK
+namespace test_polynomial_jacobi_roots
+{
+  // check jacobi_polynomial_roots by comparison to eigenvalue problem with
+  // LAPACK
+
+  using namespace Polynomials;
+
+
+  DEAL_II_OUTPUT_TEST_CASE("polynomial_jacobi_roots", "[polynomial_bases]")
+  {
+    for (int alpha = 0; alpha < 4; ++alpha)
+      for (unsigned int degree = 1; degree < 40; degree += 3)
+        {
+          const int beta = alpha;
+          deallog << "Jacobi_" << degree << "^(" << alpha << ',' << beta << ')'
+                  << std::endl;
+
+          std::vector<double> roots =
+            jacobi_polynomial_roots<double>(degree, alpha, beta);
+          AssertDimension(roots.size(), degree);
+          Vector<double>           roots_reference(degree);
+          LAPACKFullMatrix<double> eigenvalue_mat(degree, degree);
+          for (unsigned int k = 1; k < degree; ++k)
+            {
+              eigenvalue_mat(k - 1, k) = std::sqrt(
+                4. * k * (k + alpha) * (k + beta) * (k + alpha + beta) /
+                ((2. * k - 1 + alpha + beta) * (2. * k + alpha + beta) *
+                 (2. * k + alpha + beta) * (2. * k + 1 + alpha + beta)));
+              eigenvalue_mat(k, k - 1) = eigenvalue_mat(k - 1, k);
+              // diagonal entry is zero for alpha=beta
+            }
+          FullMatrix<double> eigenvectors(roots_reference.size(),
+                                          roots_reference.size());
+          eigenvalue_mat.compute_eigenvalues_symmetric(
+            -1., 1., 1.e-20, roots_reference, eigenvectors);
+          deallog << "Roots (implemented vs reference)" << std::endl;
+          for (unsigned int i = 0; i < degree; ++i)
+            deallog << std::setw(22) << std::setprecision(16) << roots[i]
+                    << " (fval = " << std::setw(9) << std::setprecision(3)
+                    << jacobi_polynomial_value(degree, alpha, beta, roots[i])
+                    << " ) " << std::setw(22) << std::setprecision(16)
+                    << 0.5 + 0.5 * roots_reference[i]
+                    << " (fval = " << std::setw(9) << std::setprecision(3)
+                    << jacobi_polynomial_value(degree,
+                                               alpha,
+                                               beta,
+                                               0.5 + 0.5 * roots_reference[i])
+                    << " )" << std::endl;
+          deallog << std::endl;
+        }
+  }
+} // namespace test_polynomial_jacobi_roots
+#endif
+
+
+#ifdef DEAL_II_WITH_LAPACK
+namespace test_polynomial_jacobi_roots_ld
+{
+  // check jacobi_polynomial_roots in long double precision by comparison to
+  // eigenvalue problem with LAPACK
+
+  using namespace Polynomials;
+
+
+  DEAL_II_OUTPUT_TEST_CASE("polynomial_jacobi_roots_ld", "[polynomial_bases]")
+  {
+    for (int alpha = 0; alpha < 4; ++alpha)
+      for (unsigned int degree = 1; degree < 40; degree += 3)
+        {
+          const int beta = alpha;
+          deallog << "Jacobi_" << degree << "^(" << alpha << ',' << beta << ')'
+                  << std::endl;
+
+          std::vector<long double> roots =
+            jacobi_polynomial_roots<long double>(degree, alpha, beta);
+          AssertDimension(roots.size(), degree);
+          Vector<double>           roots_reference(degree);
+          LAPACKFullMatrix<double> eigenvalue_mat(degree, degree);
+          for (unsigned int k = 1; k < degree; ++k)
+            {
+              eigenvalue_mat(k - 1, k) = std::sqrt(
+                4. * k * (k + alpha) * (k + beta) * (k + alpha + beta) /
+                ((2. * k - 1 + alpha + beta) * (2. * k + alpha + beta) *
+                 (2. * k + alpha + beta) * (2. * k + 1 + alpha + beta)));
+              eigenvalue_mat(k, k - 1) = eigenvalue_mat(k - 1, k);
+              // diagonal entry is zero for alpha=beta
+            }
+          FullMatrix<double> eigenvectors(roots_reference.size(),
+                                          roots_reference.size());
+          eigenvalue_mat.compute_eigenvalues_symmetric(
+            -1., 1., 1.e-20, roots_reference, eigenvectors);
+          deallog << "Roots (implemented vs reference)" << std::endl;
+          for (unsigned int i = 0; i < degree; ++i)
+            deallog << std::setw(22) << std::setprecision(19) << roots[i]
+                    << " (fval = " << std::setw(9) << std::setprecision(3)
+                    << jacobi_polynomial_value(degree, alpha, beta, roots[i])
+                    << " ) " << std::setw(22) << std::setprecision(19)
+                    << 0.5 + 0.5 * roots_reference[i]
+                    << " (fval = " << std::setw(9) << std::setprecision(3)
+                    << jacobi_polynomial_value(degree,
+                                               alpha,
+                                               beta,
+                                               0.5 + 0.5 * roots_reference[i])
+                    << " )" << std::endl;
+          deallog << std::endl;
+        }
+  }
+} // namespace test_polynomial_jacobi_roots_ld
+#endif
+
+
+namespace test_hierarchical
+{
+  // generate a hierarchical basis and display the values of the shape
+  // functions at equidistant points. (I needed this output at one point
+  // in time, so why not make it a testcase -- WB)
+
+  using namespace Polynomials;
+
+
+  DEAL_II_OUTPUT_TEST_CASE("hierarchical", "[polynomial_bases]")
+  {
+    deallog << std::setprecision(3);
+
+    const std::vector<Polynomial<double>> p =
+      Hierarchical::generate_complete_basis(10);
+
+    const unsigned int div = 30;
+    for (unsigned int i = 0; i <= div; ++i)
+      {
+        const double x = 1. * i / div;
+        deallog << x << ' ';
+        for (unsigned int j = 0; j < p.size(); ++j)
+          deallog << p[j].value(x) << ' ';
+        deallog << std::endl;
+      }
+  }
+} // namespace test_hierarchical

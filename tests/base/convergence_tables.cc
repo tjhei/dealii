@@ -578,3 +578,33 @@ namespace parsed_convergence_table_12
     check<3>();
   }
 } // namespace parsed_convergence_table_12
+
+
+// Test the functionality of the ParsedConvergenceTable class for
+// vector function + scalar function, ignore second component
+
+DEAL_II_OUTPUT_TEST_CASE("parsed_convergence_table_06", "[convergence_tables]")
+{
+  ParsedConvergenceTable table({"u", "u", "p"}, {{VectorTools::H1_norm}, {}});
+
+  ParameterHandler prm;
+  table.add_parameters(prm);
+
+  Triangulation<2> tria;
+  GridGenerator::hyper_cube(tria);
+
+  FESystem<2>   fe(FE_Q<2>(1), 3);
+  DoFHandler<2> dh(tria);
+
+  Functions::CosineFunction<2> exact(3);
+
+  for (unsigned int i = 0; i < 5; ++i)
+    {
+      tria.refine_global(1);
+      dh.distribute_dofs(fe);
+      Vector<double> sol(dh.n_dofs());
+      VectorTools::interpolate(dh, exact, sol);
+      table.error_from_exact(dh, sol, exact);
+    }
+  table.output_table(deallog.get_file_stream());
+}

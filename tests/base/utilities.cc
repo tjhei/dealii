@@ -15,6 +15,12 @@
 
 #include <sstream>
 
+#ifdef DEAL_II_WITH_ZLIB
+#  include <boost/iostreams/device/file.hpp>
+#  include <boost/iostreams/filter/gzip.hpp>
+#  include <boost/iostreams/filtering_stream.hpp>
+#endif
+
 #include "../catch_output.h"
 
 // test the functions of JobIdentifier::base_name
@@ -863,3 +869,195 @@ DEAL_II_OUTPUT_TEST_CASE("utilities_20", "[utilities]")
   deallog << "number_3digit = " << std::scientific << number_3digit_float
           << std::endl;
 }
+
+
+namespace test_utilities_04
+{
+  // test functions in namespace Utilities
+
+  std::vector<std::string>
+  split_string(const std::string &text, const char delim = '|')
+  {
+    std::vector<std::string> result;
+    std::string              word;
+    std::stringstream        stream(text);
+    while (getline(stream, word, delim))
+      result.push_back(word);
+
+    return result;
+  }
+
+
+  void
+  test_function(const std::string &original_text,
+                const unsigned int width,
+                const char         delimiter,
+                const std::string &result)
+  {
+    std::vector<std::string> res_vec =
+      Utilities::break_text_into_lines(original_text, width, delimiter);
+
+    std::vector<std::string> should_be_vec = split_string(result);
+
+
+    CATCH_REQUIRE(res_vec == should_be_vec);
+  }
+
+
+  CATCH_TEST_CASE("utilities_04", "[utilities]")
+  {
+    test_function("test", 80, ' ', "test");
+    test_function("test it", 80, ' ', "test it");
+    test_function("test it", 5, ' ', "test|it");
+    test_function("test it longer", 5, ' ', "test|it|longer");
+    test_function(" white  space  too long ", 14, ' ', "white  space|too long");
+    test_function(" white  space ", 80, ' ', "white  space");
+
+    test_function("new\nline", 80, ' ', "new|line");
+    test_function("new\n\nline\n", 80, ' ', "new||line|");
+    test_function("combining whitespace\nand new line",
+                  10,
+                  ' ',
+                  "combining|whitespace|and new|line");
+
+    // Longer words with newlines are tricky:
+    test_function("a \nverylongword\nb c", 10, ' ', "a|verylongword|b c");
+    test_function("verylongword a\nb c", 10, ' ', "verylongword|a|b c");
+  }
+} // namespace test_utilities_04
+
+
+// This tests the implementation of Utilities::to_string for different types.
+// Note that the floating point number output might be depend on the system.
+
+CATCH_TEST_CASE("utilities_11", "[utilities]")
+{
+  const auto i = static_cast<unsigned long long int>(std::pow(2, 33));
+  CATCH_REQUIRE(Utilities::to_string(i) == "8589934592");
+  CATCH_REQUIRE(Utilities::to_string(i, 11) == "08589934592");
+
+  const auto j = static_cast<unsigned long long int>(std::pow(2, 31));
+  CATCH_REQUIRE(Utilities::to_string(j) == "2147483648");
+
+  const int k = static_cast<int>(-std::pow(2, 30));
+  CATCH_REQUIRE(Utilities::to_string(k) == "-1073741824");
+  CATCH_REQUIRE(Utilities::to_string(k, 12) == "-01073741824");
+
+  const auto l = static_cast<long long int>(-std::pow(2, 35));
+  CATCH_REQUIRE(Utilities::to_string(l) == "-34359738368");
+  CATCH_REQUIRE(Utilities::to_string(l, 13) == "-034359738368");
+
+  float f(-3.14159265358979323846264338327950288419716939937510);
+  CATCH_REQUIRE(Utilities::to_string(f) == "-3.14159274");
+  CATCH_REQUIRE(Utilities::to_string(f, 13) == "-003.14159274");
+
+  double d(-3.14159265358979323846264338327950288419716939937510);
+  CATCH_REQUIRE(Utilities::to_string(d) == "-3.1415926535897931");
+  CATCH_REQUIRE(Utilities::to_string(d, 20) == "-03.1415926535897931");
+
+  long double ld(-3.14159265358979323846264338327950288419716939937510L);
+  CATCH_REQUIRE(Utilities::to_string(ld) == "-3.14159265358979323851");
+  CATCH_REQUIRE(Utilities::to_string(ld, 24) == "-03.14159265358979323851");
+
+  double ed(-3.1415926535e-115);
+  CATCH_REQUIRE(Utilities::to_string(ed) == "-3.1415926534999999e-115");
+  CATCH_REQUIRE(Utilities::to_string(ed, 28) == "-00003.1415926534999999e-115");
+}
+
+
+#ifdef DEAL_II_WITH_ZLIB
+// test Utilities::compress/decompress on a string
+
+CATCH_TEST_CASE("utilities_compress_decompress_01", "[utilities]")
+{
+  std::string input        = "deal.II Rocks!";
+  auto        compressed   = Utilities::compress(input);
+  auto        decompressed = Utilities::decompress(compressed);
+  CATCH_REQUIRE(decompressed == input);
+}
+#endif
+
+
+#ifdef DEAL_II_WITH_ZLIB
+namespace test_boost_iostreams_01
+{
+  // test that we can use BOOST iostreams
+
+  void
+  test()
+  {
+    // create a stream where we read from gzipped data
+    boost::iostreams::filtering_istream in;
+    in.push(boost::iostreams::basic_gzip_decompressor<>());
+    in.push(
+      boost::iostreams::file_source(SOURCE_DIR "/boost_iostreams_01.data.gz"));
+    AssertThrow(in, ExcIO());
+
+    // read the two numbers that are in this file
+    int    i;
+    double d;
+    in >> i >> d;
+
+    deallog << i << ' ' << d << std::endl;
+
+    // make sure that we got here just fine but that there is nothing else
+    AssertThrow(in, ExcIO());
+    in >> i;
+    AssertThrow(!in, ExcIO());
+  }
+
+  DEAL_II_OUTPUT_TEST_CASE("boost_iostreams_01", "[utilities]")
+  {
+    test();
+  }
+} // namespace test_boost_iostreams_01
+#endif
+
+
+namespace test_generate_normal_random_number_01
+{
+  // test Utilities::generate_random_normal_number. this function is
+  // supposed to be thread-safe, so check that a standard measure of
+  // normality holds for the numbers produced on different threads
+
+  std::pair<double, double>
+  test()
+  {
+    const double mu    = 13;
+    const double sigma = 3;
+
+    unsigned int N          = 1000000;
+    double       sum        = 0;
+    double       sum_square = 0;
+    for (unsigned int i = 0; i < N; ++i)
+      {
+        const double x = Utilities::generate_normal_random_number(mu, sigma);
+
+        sum += x;
+        sum_square += x * x;
+      }
+
+    const double mean   = sum / N;
+    const double stddev = std::sqrt(sum_square / N - sum / N * sum / N);
+
+    return std::make_pair(mean, stddev);
+  }
+
+  DEAL_II_OUTPUT_TEST_CASE("generate_normal_random_number_01", "[utilities]")
+  {
+    // create 4 threads, run the test function on them
+    std::vector<std::future<std::pair<double, double>>> tg;
+    tg.push_back(std::async(&test));
+    tg.push_back(std::async(&test));
+    tg.push_back(std::async(&test));
+    tg.push_back(std::async(&test));
+
+    // the random number generator is thread-local, so we should get the
+    // same result every time
+    auto t0_result = tg[0].get();
+    deallog << t0_result.first << ' ' << t0_result.second << std::endl;
+    AssertThrow(tg[1].get() == t0_result, ExcInternalError());
+    AssertThrow(tg[2].get() == t0_result, ExcInternalError());
+    AssertThrow(tg[3].get() == t0_result, ExcInternalError());
+  }
+} // namespace test_generate_normal_random_number_01

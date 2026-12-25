@@ -12,6 +12,7 @@
 
 #include <deal.II/base/aligned_vector.h>
 #include <deal.II/base/array_view.h>
+#include <deal.II/base/signaling_nan.h>
 #include <deal.II/base/table.h>
 
 #include <boost/container/static_vector.hpp>
@@ -690,4 +691,42 @@ CATCH_TEST_CASE("array_view_22", "[ArrayView]")
     for (auto &&it = arr.cbegin(); it != arr.cend(); ++it, ++i)
       CATCH_REQUIRE(*it == i + 1);
   }
+}
+
+
+// Test that is_contiguous works correctly for arrays that contain
+// signaling NaNs. In the first version of the is_contiguous() helper
+// function, we compared the *objects* pointed to, as opposed to the
+// *addresses* of these objects. This required (i) that these objects
+// have an operator==, and (ii) that a==a for any object 'a'. The
+// latter is not true if 'a' is a double that contains a
+// signaling_nan<double>(), and consequently, the is_contiguous()
+// function returned false for arrays with such entries.
+//
+// The failure of the function to recognize that the array elements
+// are contiguous led to downstream failures of make_array_view().
+
+CATCH_TEST_CASE("is_contiguous_nan", "[array_view]")
+{
+  std::vector<double> tmp(2);
+  tmp[0] = numbers::signaling_nan<double>();
+  tmp[1] = numbers::signaling_nan<double>();
+  CATCH_REQUIRE(
+    internal::ArrayViewHelper::is_contiguous(tmp.begin(), tmp.end()));
+}
+
+
+// test that is_contiguous works correctly for pointers
+
+CATCH_TEST_CASE("is_contiguous_pointers", "[array_view]")
+{
+  constexpr int *p = nullptr;
+  constexpr int *q = nullptr;
+
+  // the following code would fail if we tried to call the
+  // non-constexpr version of the function, so this really must be the
+  // pointer overload which we know always returns true
+  constexpr bool b = internal::ArrayViewHelper::is_contiguous(p, q);
+
+  CATCH_REQUIRE(b);
 }
