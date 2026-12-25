@@ -209,13 +209,19 @@ function(deal_ii_add_test _category _test_name _comparison_file)
   endif()
 
   #
-  # Determine whether the .run_only keyword is present.
+  # Catch2 groups check their own output and report failures via exit status.
+  # Keep .run_only for standalone programs that supply their own main().
   #
   # In case no numdiff executable was found we fall back to simply running
   # the tests as well (but not comparing them).
   #
+  set(_unit_test FALSE)
+  if(_file MATCHES "[.]unittest$")
+    set(_unit_test TRUE)
+  endif()
+
   set(_run_only FALSE)
-  if(_file MATCHES "\\.run_only$" OR "${NUMDIFF_EXECUTABLE}" STREQUAL "")
+  if(_unit_test OR _file MATCHES "\\.run_only$" OR "${NUMDIFF_EXECUTABLE}" STREQUAL "")
     set(_run_only TRUE)
   endif()
 
@@ -305,7 +311,7 @@ function(deal_ii_add_test _category _test_name _comparison_file)
       get_property(_generated SOURCE "${_source_file}" PROPERTY GENERATED)
       if(NOT ${_generated})
         message(FATAL_ERROR "\n${_comparison_file}:\n"
-          "A comparison file (ending in .output or .run-only) has been "
+          "A comparison file (ending in .output, .run_only, or .unittest) has been "
           "picked up but no suitable source file, generated source file, or "
           "parameter file was found. Please provide exactly one of the following.\n"
           "A source file \"${CMAKE_CURRENT_SOURCE_DIR}/${_test_name}.c[cu]\",\n"
@@ -316,7 +322,7 @@ function(deal_ii_add_test _category _test_name _comparison_file)
     else()
       string(REPLACE ";" "\n" _source_file "${_source_file}")
       message(FATAL_ERROR "\n${_comparison_file}:\n"
-        "A comparison file (ending in .output or .run-only) has been "
+        "A comparison file (ending in .output, .run_only, or .unittest) has been "
         "picked up with multiple suitable source files or parameter files:\n"
         "${_source_file}\n"
         "There must be exactly one source or parameter file.\n"
@@ -493,6 +499,39 @@ function(deal_ii_add_test _category _test_name _comparison_file)
       # definitions and the full link interface. Only add the target once.
       #
 
+      set(_run_dependencies)
+      if(_unit_test)
+        # All groups in a category share one Catch2 main per build type.
+        # A setup fixture prevents concurrent CTest jobs building it twice.
+        set(_runner "${_category}.catch_main.${_build_lowercase}")
+        set(_test_root "${CMAKE_CURRENT_SOURCE_DIR}/..")
+        if(NOT TARGET ${_runner})
+          add_library(${_runner} STATIC EXCLUDE_FROM_ALL "${_test_root}/catch_main.cc")
+          deal_ii_setup_target(${_runner} ${_build})
+          add_test(NAME test_dependency/${_runner}
+            COMMAND ${CMAKE_COMMAND} --build . --target ${_runner}
+            WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
+            )
+          set_tests_properties(test_dependency/${_runner} PROPERTIES
+            FIXTURES_SETUP ${_runner}
+            TIMEOUT ${TEST_TIME_LIMIT}
+            )
+          math(EXPR _number_of_test_dependencies "${_number_of_test_dependencies} + 1")
+          set(_number_of_test_dependencies ${_number_of_test_dependencies} PARENT_SCOPE)
+        endif()
+
+        # A change to a nested reference should rerun the group without
+        # recompiling or relinking its executable.
+        set(_reference_dir "${CMAKE_CURRENT_SOURCE_DIR}/${_test_name}")
+        set(_compare_script "${_test_root}/scripts/compare_catch_output.sh")
+        file(GLOB _run_dependencies CONFIGURE_DEPENDS "${_reference_dir}/*.output*")
+        list(APPEND _run_dependencies
+          "${_compare_script}"
+          "${_test_root}/../cmake/scripts/run_test.sh"
+          "${_test_root}/../cmake/scripts/normalize.pl"
+          )
+      endif()
+
       if(NOT TARGET ${_target})
 
         add_executable(${_target} EXCLUDE_FROM_ALL
@@ -522,6 +561,17 @@ function(deal_ii_add_test _category _test_name _comparison_file)
         set_property(TARGET ${_target} PROPERTY
           RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/${_target_short}"
           )
+
+        if(_unit_test)
+          target_link_libraries(${_target} ${_runner})
+          target_compile_definitions(${_target} PRIVATE
+            TEST_NUMDIFF="${NUMDIFF_EXECUTABLE}"
+            TEST_BASH="${BASH}"
+            TEST_BUILD="${_build_lowercase}"
+            TEST_REFERENCE_DIR="${_reference_dir}"
+            TEST_COMPARE="${_compare_script}"
+            )
+        endif()
 
         add_dependencies(compile_test_executables ${_target})
       endif()
@@ -580,6 +630,7 @@ function(deal_ii_add_test _category _test_name _comparison_file)
         DEPENDS
           ${_target}
           ${_source_file}
+          ${_run_dependencies}
           ${DEAL_II_PATH}/${DEAL_II_SHARE_RELDIR}/scripts/normalize.pl
         COMMENT
           "Normalizing test output file ${_test_directory}/output"
@@ -654,6 +705,15 @@ function(deal_ii_add_test _category _test_name _comparison_file)
         set_tests_properties(${_test_full} PROPERTIES
           FIXTURES_REQUIRED ${_test_executable_full}
           )
+      endif()
+
+      if(_unit_test)
+        set_tests_properties(${_test_full} PROPERTIES LABELS "${_category};catch2")
+        if(_shared_target)
+          set_property(TEST ${_test_executable_full} PROPERTY FIXTURES_REQUIRED ${_runner})
+        else()
+          set_property(TEST ${_test_full} PROPERTY FIXTURES_REQUIRED ${_runner})
+        endif()
       endif()
 
       if(_exclusive)

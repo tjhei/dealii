@@ -633,6 +633,16 @@ category/test.run_only
     </p>
 
 
+    <p>
+      To register a Catch2 group, place an empty <code>test.unittest</code>
+      file next to <code>test.cc</code> in the category directory. The
+      testsuite links the shared Catch2 runner and registers one CTest test
+      per build configuration with the category and <code>catch2</code>
+      labels. Cases can check their own reference output using
+      <code>DEAL_II_OUTPUT_TEST_CASE</code>. See <code>tests/base/README.md</code>
+      for examples.
+    </p>
+
     <a name="layoutaddtests"></a>
     <h3>Adding new tests</h3>
 

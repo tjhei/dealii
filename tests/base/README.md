@@ -48,8 +48,8 @@ independently and keeps failure details in the case's output directory.
 
 ## Conditional tests
 
-CMake applies filename conditions to the group's top-level `.run_only`
-file. For example, `example.with_zlib=on.run_only` enables the whole
+CMake applies filename conditions to the group's top-level `.unittest`
+file. For example, `example.with_zlib=on.unittest` enables the whole
 `example.cc` group only in builds with zlib. For one conditional case
 inside a group, guard its registration, helpers and any optional includes
 in C++. See `index_set_64bit_01` in `index_set.cc` for a feature guard
@@ -62,9 +62,11 @@ acceptable alternatives, not feature requirements.
 
 ## Adding a group
 
-For a new group, include `../catch_output.h`, add an empty `.run_only`
-file beside the source, and register the group in `catch_groups` in
-`CMakeLists.txt`. The runner in `../catch_main.cc` supplies main once per
+For a new group, include `../catch_output.h` in `example.cc` and add an
+empty `example.unittest` file beside it. Test discovery automatically
+links the shared runner and adds the `catch2` label. Use `.run_only` for
+standalone programs with their own main that need no output comparison.
+The runner in `../catch_main.cc` supplies main once per
 build configuration. Cases in the same group share process state and
 a working directory. Keep MPI, expected failures and tests requiring a
 fresh process as standalone programs.

@@ -247,7 +247,7 @@ macro(deal_ii_pickup_tests)
 
   set(DEAL_II_SOURCE_DIR) # avoid a bogus warning
 
-  file(GLOB _tests "*.output" "*.run_only")
+  file(GLOB _tests "*.output" "*.run_only" "*.unittest")
   foreach(_test ${_tests})
     set(_comparison ${_test})
     get_filename_component(_test ${_test} NAME)
